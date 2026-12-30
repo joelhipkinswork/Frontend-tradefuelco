@@ -12,7 +12,7 @@ function ResetForm() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
-  if (!token) return <p className="text-sm text-muted">This reset link is missing its token. <Link className="text-brand" href="/forgot-password">Request a new one</Link>.</p>;
+  if (!token) return <p className="text-sm text-muted">This reset link is missing its token. <Link className="text-brand-text" href="/forgot-password">Request a new one</Link>.</p>;
 
   return (
     <form

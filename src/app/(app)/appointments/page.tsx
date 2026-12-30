@@ -2,8 +2,10 @@
 
 import { ChevronLeft, ChevronRight, Clock, MapPin, Plus, User } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { Badge, Button, Card, CardHeader, PageHeader, Segmented } from "@/components/ui";
-import { appointments } from "@/lib/mock";
+import { AppointmentForm } from "@/components/appointment-form";
+import { confirmAppointment, removeAppointment, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 const HOURS = Array.from({ length: 11 }, (_, i) => i + 7); // 7am–5pm
@@ -17,6 +19,8 @@ const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 const TONE = { Confirmed: "success", Pending: "warning", Completed: "neutral" } as const;
 
 export default function AppointmentsPage() {
+  const { appointments } = useStore();
+  const [adding, setAdding] = useState(false);
   const [view, setView] = useState<"week" | "list">("week");
   const [week, setWeek] = useState(() => startOfWeek(new Date()));
   const days = Array.from({ length: 7 }, (_, i) => new Date(week.getTime() + i * 86_400_000));
@@ -26,11 +30,11 @@ export default function AppointmentsPage() {
     <>
       <PageHeader
         title="Appointments"
-        description="Estimates, inspections and installs booked from your leads."
+        description="Estimates, walkthroughs and jobs on your calendar."
         actions={
           <>
             <Segmented value={view} onChange={setView} options={[{ value: "week", label: "Week" }, { value: "list", label: "List" }]} />
-            <Button><Plus /> New appointment</Button>
+            <Button onClick={() => setAdding(true)}><Plus /> New appointment</Button>
           </>
         }
       />
@@ -101,13 +105,15 @@ export default function AppointmentsPage() {
                     <span className="font-semibold">{d.getDate()}</span>
                   </div>
                   <div className="min-w-48 flex-1">
-                    <p className="text-sm font-medium">{a.service} — {a.customer}</p>
+                    <p className="text-sm font-medium">{a.service}, {a.customer}</p>
                     <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted">
                       <span className="inline-flex items-center gap-1"><Clock className="size-3" /> {d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })} · {a.durationMin} min</span>
-                      <span className="inline-flex items-center gap-1"><MapPin className="size-3" /> {a.address}</span>
-                      <span className="inline-flex items-center gap-1"><User className="size-3" /> {a.tech}</span>
+                      {a.address && <span className="inline-flex items-center gap-1"><MapPin className="size-3" /> {a.address}</span>}
+                      {a.tech && <span className="inline-flex items-center gap-1"><User className="size-3" /> {a.tech}</span>}
                     </p>
                   </div>
+                  {a.status === "Pending" && <Button size="sm" variant="outline" onClick={() => confirmAppointment(a.id)}>Confirm</Button>}
+                  {a.status !== "Completed" && <Button size="sm" variant="ghost" onClick={async () => { if (await removeAppointment(a.id)) toast.success("Appointment removed", { description: `Let ${a.customer} know. No message goes out by itself.` }); }}>{a.status === "Pending" ? "Decline" : "Cancel"}</Button>}
                   <Badge tone={TONE[a.status]} dot>{a.status}</Badge>
                 </li>
               );
@@ -115,6 +121,7 @@ export default function AppointmentsPage() {
           </ul>
         </Card>
       )}
+      {adding && <AppointmentForm onClose={() => setAdding(false)} />}
     </>
   );
 }

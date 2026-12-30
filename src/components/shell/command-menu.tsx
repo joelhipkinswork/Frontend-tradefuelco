@@ -5,11 +5,12 @@ import { LogOut, Moon, Plus, Sun, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useAuth } from "@/lib/auth";
-import { leads } from "@/lib/mock";
+import { useStore } from "@/lib/store";
 import { visibleNav } from "@/lib/nav";
 
 export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const router = useRouter();
+  const { leads, customers } = useStore();
   const { setTheme } = useTheme();
   const { user, signOut } = useAuth();
   const go = (fn: () => void) => {
@@ -35,6 +36,12 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
           <Command.Item className={item} onSelect={() => go(() => router.push("/leads?new=1"))}>
             <Plus className="size-4 text-muted" /> Add a lead
           </Command.Item>
+          <Command.Item className={item} onSelect={() => go(() => router.push("/quotes?new=1"))}>
+            <Plus className="size-4 text-muted" /> New quote
+          </Command.Item>
+          <Command.Item className={item} onSelect={() => go(() => router.push("/invoices?new=1"))}>
+            <Plus className="size-4 text-muted" /> New invoice
+          </Command.Item>
           <Command.Item className={item} onSelect={() => go(() => router.push("/team?invite=1"))}>
             <UserRound className="size-4 text-muted" /> Invite a teammate
           </Command.Item>
@@ -47,6 +54,13 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
               </Command.Item>
             )),
           )}
+        </Command.Group>
+        <Command.Group heading="Customers" className={group}>
+          {customers.map((c) => (
+            <Command.Item key={c.id} value={`customer ${c.name} ${c.phone} ${c.city}`} className={item} onSelect={() => go(() => router.push(`/customers/${c.id}`))}>
+              <UserRound className="size-4 text-muted" /> {c.name}
+            </Command.Item>
+          ))}
         </Command.Group>
         <Command.Group heading="Recent leads" className={group}>
           {leads.slice(0, 8).map((l) => (

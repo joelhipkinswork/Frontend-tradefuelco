@@ -30,3 +30,22 @@ export function initials(name?: string | null, email?: string) {
     .map((s) => s[0]!.toUpperCase())
     .join("");
 }
+
+/** $1,234.50, for quotes and invoices where cents matter. */
+export const cents = (n: number) => money(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+export const copyText = (text: string) => navigator.clipboard.writeText(text);
+export const copyLink = (path: string) => copyText(`${window.location.origin}${path}`);
+
+/** Shrinks a photo in the browser before uploading; also drops its location data. */
+export async function readPhoto(file: File, max = 1600): Promise<Blob> {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(img.width, img.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(img.width * k);
+  canvas.height = Math.round(img.height * k);
+  canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error("Could not read the photo"))), "image/jpeg", 0.82));
+}

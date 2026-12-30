@@ -1,11 +1,13 @@
 "use client";
 
-import { Pause, Play, PhoneCall, PhoneIncoming, PhoneMissed, Timer, Voicemail } from "lucide-react";
+import { PhoneCall, PhoneIncoming, PhoneMissed, Timer, Voicemail } from "lucide-react";
 import { useState } from "react";
 import { BarsChart, Legend, type Series } from "@/components/charts";
+import { useDateRange } from "@/components/shell/date-range";
 import { StatCard } from "@/components/stat-card";
-import { Badge, Button, Card, CardHeader, PageHeader, Segmented, Table, Td, Th, Tr } from "@/components/ui";
-import { calls, daily } from "@/lib/mock";
+import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, Segmented, Table, Td, Th, Tr } from "@/components/ui";
+import { daily } from "@/lib/stats";
+import { useStore } from "@/lib/store";
 import { relativeTime } from "@/lib/utils";
 
 const dur = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -16,19 +18,22 @@ const SERIES: Series[] = [
 
 export default function CallsPage() {
   const [filter, setFilter] = useState<"all" | "Answered" | "Missed" | "Voicemail">("all");
-  const [playing, setPlaying] = useState<string | null>(null);
+  const s = useStore();
+  const { days } = useDateRange();
+  const since = Date.now() - days * 86_400_000;
+  const calls = s.calls.filter((c) => new Date(c.at).getTime() > since);
   const rows = calls.filter((c) => filter === "all" || c.outcome === filter);
   const answered = calls.filter((c) => c.outcome === "Answered");
-  const chart = daily.slice(-14).map((d) => ({ label: d.label, answered: Math.round(d.calls * 0.8), missed: d.calls - Math.round(d.calls * 0.8) }));
+  const chart = daily(s, 14);
 
   return (
     <>
-      <PageHeader title="Calls" description="Tracked calls from your ads, website and Google Business Profile." />
+      <PageHeader title="Calls" description="Calls to your business and where they came from." />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total calls" value={String(calls.length)} delta={9.3} icon={PhoneCall} />
-        <StatCard label="First-time callers" value={String(calls.filter((c) => c.firstTime).length)} delta={4.1} icon={PhoneIncoming} />
-        <StatCard label="Missed" value={String(calls.filter((c) => c.outcome !== "Answered").length)} delta={-12} goodWhenUp={false} icon={PhoneMissed} />
-        <StatCard label="Avg. talk time" value={dur(Math.round(answered.reduce((s, c) => s + c.durationSec, 0) / answered.length))} icon={Timer} />
+        <StatCard label="Total calls" value={String(calls.length)} icon={PhoneCall} />
+        <StatCard label="First-time callers" value={String(calls.filter((c) => c.firstTime).length)} icon={PhoneIncoming} />
+        <StatCard label="Missed" value={String(calls.filter((c) => c.outcome !== "Answered").length)} icon={PhoneMissed} />
+        <StatCard label="Avg. talk time" value={answered.length ? dur(Math.round(answered.reduce((n, c) => n + c.durationSec, 0) / answered.length)) : "0:00"} icon={Timer} />
       </div>
 
       <Card className="mt-4">
@@ -55,14 +60,15 @@ export default function CallsPage() {
             />
           }
         />
-        <Table>
+        {rows.length === 0 && <EmptyState icon={PhoneCall} title="No calls here" description="Calls show up once your call tracking number is connected." />}
+        <Table className={rows.length ? undefined : "hidden"}>
           <thead>
             <tr>
               <Th>Caller</Th>
               <Th className="hidden md:table-cell">Source</Th>
               <Th>Outcome</Th>
               <Th className="text-right">Duration</Th>
-              <Th className="hidden sm:table-cell">Recording</Th>
+              <Th className="hidden sm:table-cell" />
               <Th className="text-right">When</Th>
             </tr>
           </thead>
@@ -85,15 +91,9 @@ export default function CallsPage() {
                     <Badge tone="warning"><Voicemail className="size-3" /> Voicemail</Badge>
                   )}
                 </Td>
-                <Td className="text-right tabular-nums">{c.outcome === "Missed" ? "—" : dur(c.durationSec)}</Td>
+                <Td className="text-right tabular-nums">{c.outcome === "Missed" ? "" : dur(c.durationSec)}</Td>
                 <Td className="hidden sm:table-cell">
-                  {c.outcome !== "Missed" ? (
-                    <Button variant="ghost" size="sm" onClick={() => setPlaying(playing === c.id ? null : c.id)}>
-                      {playing === c.id ? <Pause /> : <Play />} {playing === c.id ? "Playing" : "Play"}
-                    </Button>
-                  ) : (
-                    <Button variant="outline" size="sm"><PhoneCall /> Call back</Button>
-                  )}
+                  {c.outcome !== "Answered" && <a href={`tel:${c.phone}`}><Button variant="outline" size="sm"><PhoneCall /> Call back</Button></a>}
                 </Td>
                 <Td className="text-right text-xs whitespace-nowrap text-muted">{relativeTime(c.at)}</Td>
               </Tr>

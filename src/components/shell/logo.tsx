@@ -1,18 +1,19 @@
 import { cn } from "@/lib/utils";
 
+/** The wrench-flame mark from tradefuelco.com. */
+export function Mark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="-4 -8 128 128" className={className} fill="currentColor" aria-hidden>
+      <path d="M45 106V82C27 76 16 61 18 43 20 28 35 22 33 3c13 9 17 21 15 34v10l12 7 12-7V33C70 17 78 5 95-4c-5 18 9 28 9 48 0 18-12 33-29 38v24q0 10-10 10H55q-10 0-10-10z" />
+    </svg>
+  );
+}
+
 export function Logo({ collapsed, className }: { collapsed?: boolean; className?: string }) {
   return (
-    <div className={cn("flex items-center gap-2.5", className)}>
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand text-brand-fg shadow-sm shadow-brand/30">
-        <svg viewBox="0 0 24 24" className="size-4.5" fill="currentColor" aria-hidden>
-          <path d="M13.5 2 5 13.2h5.6L9.8 22l8.7-11.6h-5.7L13.5 2Z" />
-        </svg>
-      </span>
-      {!collapsed && (
-        <span className="text-[15px] font-semibold tracking-tight">
-          Trade<span className="text-brand">Fuel</span>
-        </span>
-      )}
+    <div className={cn("flex items-center gap-2", className)}>
+      <Mark className="size-8 shrink-0 text-brand" />
+      {collapsed ? <span className="sr-only">Trade Fuel</span> : <span className="font-wide text-lg font-extrabold tracking-tight">Trade Fuel</span>}
     </div>
   );
 }

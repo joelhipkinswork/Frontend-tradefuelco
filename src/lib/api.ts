@@ -9,6 +9,13 @@ let accessToken: string | null = null;
 let refreshing: Promise<boolean> | null = null;
 let onSignedOut: (() => void) | null = null;
 
+const COMPANY_KEY = "tf.company";
+/** The business being looked at. Empty = the person's own; the Trade Fuel team can pick any client. */
+export const companyStore = {
+  get: () => (typeof window === "undefined" ? null : localStorage.getItem(COMPANY_KEY)),
+  set: (id: string | null) => (id ? localStorage.setItem(COMPANY_KEY, id) : localStorage.removeItem(COMPANY_KEY)),
+};
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -22,6 +29,7 @@ export const tokenStore = {
   },
   clear() {
     accessToken = null;
+    companyStore.set(null);
     localStorage.removeItem(REFRESH_KEY);
   },
   refreshToken: () => (typeof window === "undefined" ? null : localStorage.getItem(REFRESH_KEY)),
@@ -32,9 +40,13 @@ export const tokenStore = {
 
 async function raw<T>(path: string, init: RequestInit = {}, auth = true): Promise<T> {
   const headers = new Headers(init.headers);
-  if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  if (typeof init.body === "string" && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (auth && accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
-  const res = await fetch(`${API_URL}${path}`, { ...init, headers });
+  const company = auth && companyStore.get();
+  if (company) headers.set("X-Company-Id", company);
+  const res = await fetch(`${API_URL}${path}`, { ...init, headers }).catch(() => {
+    throw new ApiError(0, "Can't reach the server. Check your connection and try again.");
+  });
   if (!res.ok) {
     let message = res.statusText;
     try {
@@ -45,6 +57,9 @@ async function raw<T>(path: string, init: RequestInit = {}, auth = true): Promis
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
+
+/** For homeowner pages and invites: no sign-in, the token in the link is the key. */
+export const openApi = <T>(path: string, body?: unknown) => raw<T>(`/public/${path}`, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }, false);
 
 /** Exchanges the stored refresh token for a new pair. Deduped across parallel callers. */
 export function refresh(): Promise<boolean> {
@@ -78,6 +93,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
 export const authApi = {
+  options: () => raw<{ signup: boolean; google: boolean }>("/auth/options", {}, false),
   login: (email: string, password: string) => raw<AuthResponse>("/auth/login", post({ email, password }), false),
   register: (email: string, password: string, name?: string) =>
     raw<AuthResponse>("/auth/register", post({ email, password, name }), false),

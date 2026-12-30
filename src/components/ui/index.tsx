@@ -10,7 +10,7 @@ type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "outline";
 type ButtonSize = "sm" | "md" | "lg" | "icon";
 
 const buttonVariants: Record<ButtonVariant, string> = {
-  primary: "bg-brand text-brand-fg hover:brightness-105 shadow-sm shadow-brand/20",
+  primary: "bg-primary text-primary-fg hover:opacity-88",
   secondary: "bg-surface-2 text-fg hover:bg-border/60",
   outline: "border bg-surface text-fg hover:bg-surface-2",
   ghost: "text-muted hover:bg-surface-2 hover:text-fg",
@@ -35,7 +35,7 @@ export function Button({
   return (
     <button
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-lg font-medium transition outline-none focus-visible:ring-4 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4",
+        "inline-flex shrink-0 items-center justify-center rounded-full font-semibold transition outline-none focus-visible:ring-4 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4",
         buttonVariants[variant],
         buttonSizes[size],
         className,
@@ -52,7 +52,7 @@ export function Button({
 /* ── Card ───────────────────────────────────────────────── */
 
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("rounded-2xl border bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.03)]", className)} {...props} />;
+  return <div className={cn("min-w-0 rounded-[20px] border bg-surface", className)} {...props} />;
 }
 
 export function CardHeader({
@@ -101,8 +101,10 @@ export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLab
 export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div>
-      <Label>{label}</Label>
-      {children}
+      <label className="block">
+        <span className="mb-1.5 block text-xs font-medium text-fg/80">{label}</span>
+        {children}
+      </label>
       {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
     </div>
   );
@@ -131,7 +133,7 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
 type Tone = "neutral" | "brand" | "success" | "warning" | "danger" | "info";
 const tones: Record<Tone, string> = {
   neutral: "bg-surface-2 text-muted",
-  brand: "bg-brand/12 text-brand",
+  brand: "bg-brand-soft text-brand-text",
   success: "bg-success/12 text-success",
   warning: "bg-warning/15 text-[oklch(0.55_0.13_70)] dark:text-warning",
   danger: "bg-danger/12 text-danger",
@@ -153,7 +155,7 @@ export function Avatar({ name, email, src, size = 32, className }: { name?: stri
     <img src={src} alt="" width={size} height={size} className={cn("shrink-0 rounded-full object-cover", className)} style={{ width: size, height: size }} />
   ) : (
     <span
-      className={cn("inline-flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand/80 to-chart-4/80 font-semibold text-white", className)}
+      className={cn("inline-flex shrink-0 items-center justify-center rounded-full bg-brand-soft font-semibold text-brand-text", className)}
       style={{ width: size, height: size, fontSize: size * 0.38 }}
     >
       {initials(name, email)}
@@ -191,7 +193,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
         {description && <p className="mt-1 text-sm text-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -213,13 +215,13 @@ export function Segmented<T extends string>({
   className?: string;
 }) {
   return (
-    <div className={cn("inline-flex rounded-lg bg-surface-2 p-0.5", className)}>
+    <div className={cn("inline-flex rounded-full bg-surface-2 p-0.5", className)}>
       {options.map((o) => (
         <button
           key={o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "rounded-md px-3 py-1.5 text-xs font-medium transition",
+            "rounded-full px-3 py-1.5 text-xs font-medium transition",
             value === o.value ? "bg-surface text-fg shadow-sm" : "text-muted hover:text-fg",
           )}
         >
@@ -343,13 +345,13 @@ function useLockScroll(open: boolean, onClose: () => void) {
   }, [open, onClose]);
 }
 
-export function Sheet({ open, onClose, title, description, children, footer }: { open: boolean; onClose: () => void; title: string; description?: string; children: React.ReactNode; footer?: React.ReactNode }) {
+export function Sheet({ open, onClose, title, description, children, footer, wide }: { wide?: boolean; open: boolean; onClose: () => void; title: string; description?: string; children: React.ReactNode; footer?: React.ReactNode }) {
   useLockScroll(open, onClose);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50">
       <div className="absolute inset-0 bg-black/30 backdrop-blur-[2px]" onClick={onClose} />
-      <aside className="absolute top-2 right-2 bottom-2 flex w-[min(460px,calc(100%-1rem))] flex-col rounded-2xl border bg-surface shadow-2xl">
+      <aside className={cn("absolute top-2 right-2 bottom-2 flex flex-col rounded-2xl border bg-surface shadow-2xl", wide ? "w-[min(680px,calc(100%-1rem))]" : "w-[min(460px,calc(100%-1rem))]")}>
         <div className="flex items-start justify-between border-b px-5 py-4">
           <div>
             <h2 className="font-semibold">{title}</h2>
@@ -372,7 +374,7 @@ export function Dialog({ open, onClose, title, description, children, footer }: 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/30 backdrop-blur-[2px]" onClick={onClose} />
-      <div className="relative w-full max-w-md rounded-2xl border bg-surface shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label={title} className="relative max-h-full w-full max-w-md overflow-y-auto rounded-2xl border bg-surface shadow-2xl">
         <div className="px-5 pt-5">
           <h2 className="font-semibold">{title}</h2>
           {description && <p className="mt-1 text-sm text-muted">{description}</p>}

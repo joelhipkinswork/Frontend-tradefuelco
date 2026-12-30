@@ -7,6 +7,7 @@ import { DateRangeProvider } from "@/components/shell/date-range";
 import { Logo } from "@/components/shell/logo";
 import { Sidebar } from "@/components/shell/sidebar";
 import { Topbar } from "@/components/shell/topbar";
+import { WorkspaceGate } from "@/components/shell/workspace-gate";
 import { useAuth } from "@/lib/auth";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -45,7 +46,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     });
 
   return (
-    <DateRangeProvider>
+    <WorkspaceGate><DateRangeProvider>
       <div className="flex min-h-dvh">
         <Sidebar collapsed={collapsed} onToggle={toggle} />
         <div className="flex min-w-0 flex-1 flex-col">
@@ -54,6 +55,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
       </div>
       <CommandMenu open={cmdOpen} onOpenChange={setCmdOpen} />
-    </DateRangeProvider>
+    </DateRangeProvider></WorkspaceGate>
   );
 }

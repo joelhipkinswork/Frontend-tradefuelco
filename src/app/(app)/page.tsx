@@ -9,7 +9,10 @@ import { StatCard } from "@/components/stat-card";
 import { LeadStatusBadge } from "@/components/status";
 import { Avatar, Badge, Button, Card, CardHeader, Progress, Segmented } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
-import { appointments, campaigns, daily, leads, SOURCES } from "@/lib/mock";
+import { TodoList } from "@/components/todo-list";
+import { daily, delta, monthSpend, sum } from "@/lib/stats";
+import { useStore } from "@/lib/store";
+import { SOURCES } from "@/lib/types";
 import { money, num, relativeTime } from "@/lib/utils";
 
 const TREND: Series[] = [
@@ -19,21 +22,21 @@ const TREND: Series[] = [
 
 export default function OverviewPage() {
   const { user } = useAuth();
+  const s = useStore();
+  const { leads, appointments, campaigns } = s;
   const { days } = useDateRange();
   const [metric, setMetric] = useState<"leads" | "spend">("leads");
-  const window = daily.slice(-Math.min(days, 30));
-  const totals = useMemo(
-    () => ({
-      leads: window.reduce((s, d) => s + d.leads, 0),
-      calls: window.reduce((s, d) => s + d.calls, 0),
-      booked: window.reduce((s, d) => s + d.booked, 0),
-      spend: window.reduce((s, d) => s + d.spend, 0),
-    }),
-    [window],
-  );
-  const bySource = SOURCES.map((s) => ({ source: s.replace(" Ads", ""), leads: leads.filter((l) => l.source === s).length })).sort(
-    (a, b) => b.leads - a.leads,
-  );
+  const { window, totals, change } = useMemo(() => {
+    const window = daily(s, days), before = daily(s, days, days);
+    const add = (rows: typeof window) => ({ leads: sum(rows, "leads"), calls: sum(rows, "calls"), booked: sum(rows, "booked"), spend: sum(rows, "spend") });
+    const totals = add(window), old = add(before);
+    const cpl = (t: typeof totals) => (t.leads && t.spend ? t.spend / t.leads : 0);
+    // Only 13 months are loaded, so a whole year has nothing complete to compare with.
+    const vs = (now: number, then: number) => (days > 90 ? undefined : delta(now, then));
+    return { window, totals: { ...totals, cpl: cpl(totals) }, change: { leads: vs(totals.leads, old.leads), calls: vs(totals.calls, old.calls), booked: vs(totals.booked, old.booked), cpl: cpl(totals) ? vs(cpl(totals), cpl(old)) : undefined } };
+  }, [s, days]);
+  const since = window[0]!.date;
+  const bySource = SOURCES.map((x) => ({ source: x.replace(" Ads", ""), leads: leads.filter((l) => l.source === x && l.createdAt >= since).length })).sort((a, b) => b.leads - a.leads);
   const hour = new Date().getHours();
   const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
@@ -42,7 +45,7 @@ export default function OverviewPage() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm text-muted">{greet},</p>
-          <h1 className="text-2xl font-semibold tracking-tight">{user?.name?.split(" ")[0] ?? "there"} 👋</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight">{user?.name?.split(" ")[0] ?? "there"}</h1>
         </div>
         <div className="flex gap-2">
           <Link href="/reports">
@@ -56,11 +59,16 @@ export default function OverviewPage() {
         </div>
       </div>
 
+      <Card className="mb-4 pb-1">
+        <CardHeader title="Waiting on you" className="pb-3" action={<Link href="/assistant" className="text-xs font-medium text-brand-text hover:underline">Ask the assistant</Link>} />
+        <TodoList limit={3} />
+      </Card>
+
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Leads" value={num(totals.leads)} delta={12.4} icon={Inbox} trend={window.map((d) => d.leads)} />
-        <StatCard label="Phone calls" value={num(totals.calls)} delta={8.1} icon={PhoneCall} trend={window.map((d) => d.calls)} />
-        <StatCard label="Booked jobs" value={num(totals.booked)} delta={5.6} icon={CalendarCheck} trend={window.map((d) => d.booked)} />
-        <StatCard label="Cost per lead" value={money(totals.spend / totals.leads)} delta={-6.2} goodWhenUp={false} icon={Target} trend={window.map((d) => d.spend / d.leads)} />
+        <StatCard label="Leads" value={num(totals.leads)} delta={change.leads} icon={Inbox} trend={window.map((d) => d.leads)} />
+        <StatCard label="Phone calls" value={num(totals.calls)} delta={change.calls} icon={PhoneCall} trend={window.map((d) => d.calls)} />
+        <StatCard label="Booked jobs" value={num(totals.booked)} delta={change.booked} icon={CalendarCheck} trend={window.map((d) => d.booked)} />
+        <StatCard label="Cost per lead" value={totals.cpl ? money(totals.cpl) : "None yet"} delta={change.cpl} goodWhenUp={false} icon={Target} />
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-3">
@@ -92,7 +100,7 @@ export default function OverviewPage() {
         </Card>
 
         <Card>
-          <CardHeader title="Leads by source" description="Where this month's leads came from" />
+          <CardHeader title="Leads by source" description={`Last ${window.length} days`} />
           <ul className="space-y-3.5 p-5">
             {bySource.map((s) => (
               <li key={s.source}>
@@ -100,7 +108,7 @@ export default function OverviewPage() {
                   <span>{s.source}</span>
                   <span className="font-medium tabular-nums">{s.leads}</span>
                 </div>
-                <Progress value={(s.leads / bySource[0]!.leads) * 100} />
+                <Progress value={(s.leads / Math.max(1, bySource[0]!.leads)) * 100} />
               </li>
             ))}
           </ul>
@@ -118,14 +126,15 @@ export default function OverviewPage() {
         <Card className="xl:col-span-2">
           <CardHeader
             title="Latest leads"
-            description="Reply within 5 minutes to double your booking rate"
+            description="Newest first. Call them back while they are still looking."
             action={
-              <Link href="/leads" className="text-xs font-medium text-brand hover:underline">
+              <Link href="/leads" className="text-xs font-medium text-brand-text hover:underline">
                 View all
               </Link>
             }
           />
           <ul className="mt-3">
+            {leads.length === 0 && <li className="px-5 pb-5 text-sm text-muted">No leads yet. They show up here as soon as someone fills in your website form, or you add one.</li>}
             {leads.slice(0, 6).map((l) => (
               <li key={l.id} className="border-t first:border-t-0">
                 <Link href={`/leads?id=${l.id}`} className="flex items-center gap-3 px-5 py-3 transition hover:bg-surface-2/50">
@@ -145,19 +154,20 @@ export default function OverviewPage() {
           </ul>
         </Card>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Card>
             <CardHeader
               title="Upcoming appointments"
               action={
-                <Link href="/appointments" className="text-xs font-medium text-brand hover:underline">
+                <Link href="/appointments" className="text-xs font-medium text-brand-text hover:underline">
                   Calendar
                 </Link>
               }
             />
             <ul className="space-y-1 p-3">
               {appointments
-                .filter((a) => a.status !== "Completed")
+                .filter((a) => a.status !== "Completed" && new Date(a.start).getTime() > Date.now())
+                .sort((a, b) => a.start.localeCompare(b.start))
                 .slice(0, 4)
                 .map((a) => {
                   const d = new Date(a.start);
@@ -181,18 +191,20 @@ export default function OverviewPage() {
           </Card>
 
           <Card>
-            <CardHeader title="Budget pacing" description="December" />
+            <CardHeader title="Budget pacing" description={`${new Date().toLocaleDateString("en-US", { month: "long" })} so far`} />
             <ul className="space-y-4 p-5">
+              {!campaigns.length && <li className="text-sm text-muted">Trade Fuel adds your campaigns here once they run.</li>}
               {campaigns
                 .filter((c) => c.status !== "Paused")
                 .slice(0, 4)
+                .map((c) => ({ ...c, used: c.budget ? monthSpend(s, c.id) / c.budget : 0 }))
                 .map((c) => (
                   <li key={c.id}>
                     <div className="mb-1.5 flex items-center justify-between gap-2 text-sm">
                       <span className="truncate">{c.name}</span>
-                      {c.status === "Learning" ? <Badge tone="info">Learning</Badge> : <span className="text-xs text-muted tabular-nums">{Math.round((c.spend / c.budget) * 100)}%</span>}
+                      {c.status === "Learning" ? <Badge tone="info">Learning</Badge> : <span className="text-xs text-muted tabular-nums">{Math.round(c.used * 100)}%</span>}
                     </div>
-                    <Progress value={(c.spend / c.budget) * 100} tone={c.spend / c.budget > 0.9 ? "brand" : "success"} />
+                    <Progress value={c.used * 100} tone={c.used > 0.9 ? "brand" : "success"} />
                   </li>
                 ))}
             </ul>

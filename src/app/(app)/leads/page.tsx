@@ -6,7 +6,8 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { LeadStatusBadge } from "@/components/status";
 import { Avatar, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Segmented, Select, Sheet, Table, Tabs, Td, Th, Textarea, Tr } from "@/components/ui";
-import { LEAD_STATUSES, leads as seed, SERVICES, SOURCES, type Lead, type LeadStatus } from "@/lib/mock";
+import { addLead, addLeadNote, leadToJob, setLeadStatus, useStore } from "@/lib/store";
+import { LEAD_STATUSES, SOURCES, type Lead, type LeadStatus } from "@/lib/types";
 import { cn, money, relativeTime } from "@/lib/utils";
 
 type View = "table" | "board";
@@ -14,7 +15,9 @@ type View = "table" | "board";
 function LeadsInner() {
   const params = useSearchParams();
   const router = useRouter();
-  const [leads, setLeads] = useState<Lead[]>(seed);
+  const { leads, company } = useStore();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
   const [view, setView] = useState<View>("table");
   const [tab, setTab] = useState<"all" | LeadStatus>("all");
   const [q, setQ] = useState("");
@@ -25,6 +28,7 @@ function LeadsInner() {
   const open = leads.find((l) => l.id === openId) ?? null;
 
   useEffect(() => setSelected(new Set()), [tab, q, source]);
+  useEffect(() => setNote(""), [openId]);
 
   const filtered = useMemo(
     () =>
@@ -37,16 +41,15 @@ function LeadsInner() {
     [leads, tab, q, source],
   );
 
-  const setStatus = (ids: string[], status: LeadStatus) => {
-    setLeads((ls) => ls.map((l) => (ids.includes(l.id) ? { ...l, status } : l)));
-    toast.success(`${ids.length} lead${ids.length > 1 ? "s" : ""} moved to ${status}`);
+  const setStatus = async (ids: string[], status: LeadStatus) => {
+    if (await setLeadStatus(ids, status)) toast.success(`${ids.length} lead${ids.length > 1 ? "s" : ""} moved to ${status}`);
   };
   const close = () => router.replace("/leads");
   const allChecked = filtered.length > 0 && filtered.every((l) => selected.has(l.id));
 
   function exportCsv() {
-    const rows = [["ID", "Name", "Phone", "Email", "City", "Service", "Source", "Status", "Value", "Created"], ...filtered.map((l) => [l.id, l.name, l.phone, l.email, l.city, l.service, l.source, l.status, l.value, l.createdAt])];
-    const blob = new Blob([rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n")], { type: "text/csv" });
+    const rows = [["ID", "Name", "Phone", "Email", "City", "Service", "Source", "Status", "Value", "Created"], ...filtered.map((l) => [l.ref, l.name, l.phone, l.email, l.city, l.service, l.source, l.status, l.value, l.createdAt])];
+    const blob = new Blob([rows.map((r) => r.map((c) => `"${String(c).replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""')}"`).join(",")).join("\n")], { type: "text/csv" });
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "leads.csv" });
     a.click();
   }
@@ -226,11 +229,11 @@ function LeadsInner() {
         open={!!open}
         onClose={close}
         title={open?.name ?? ""}
-        description={open ? `${open.id} · received ${relativeTime(open.createdAt)}` : undefined}
+        description={open ? `${open.ref} · received ${relativeTime(open.createdAt)}` : undefined}
         footer={
           <>
             <Button variant="outline" onClick={() => open && setStatus([open.id], "Lost")}>Mark lost</Button>
-            <Button onClick={() => open && (setStatus([open.id], "Booked"), close())}>Book job</Button>
+            <Button loading={busy} onClick={async () => { if (!open) return; setBusy(true); const j = await leadToJob(open.id); setBusy(false); if (j) router.push(`/jobs/${j}`); }}>{open?.jobId ? "Open job" : "Create job"}</Button>
           </>
         }
       >
@@ -266,13 +269,15 @@ function LeadsInner() {
             <div>
               <p className="mb-3 text-xs font-medium text-muted uppercase">Activity</p>
               <ol className="relative space-y-4 border-l pl-5">
-                <li><span className="absolute -left-1.5 mt-1 size-3 rounded-full border-2 border-surface bg-brand" /><p className="text-sm">Lead submitted via {open.source}</p><p className="text-xs text-muted">{relativeTime(open.createdAt)}</p></li>
-                <li><span className="absolute -left-1.5 mt-1 size-3 rounded-full border-2 border-surface bg-border" /><p className="text-sm">Note: {open.notes}</p><p className="text-xs text-muted">From the form</p></li>
+                <li><span className="absolute -left-1.5 mt-1 size-3 rounded-full border-2 border-surface bg-brand" /><p className="text-sm">Came in from {open.source}</p><p className="text-xs text-muted">{relativeTime(open.createdAt)}</p></li>
+                {open.message && <li><span className="absolute -left-1.5 mt-1 size-3 rounded-full border-2 border-surface bg-border" /><p className="text-sm">“{open.message}”</p><p className="text-xs text-muted">Their message</p></li>}
+                {open.notes.map((n) => <li key={n.id}><span className="absolute -left-1.5 mt-1 size-3 rounded-full border-2 border-surface bg-border" /><p className="text-sm">{n.text}</p><p className="text-xs text-muted">Note, {relativeTime(n.at)}</p></li>)}
               </ol>
             </div>
             <Field label="Add a note">
-              <Textarea placeholder="Called back, left voicemail…" />
+              <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Called back, left voicemail…" />
             </Field>
+            <Button variant="outline" size="sm" disabled={!note.trim()} onClick={async () => { if (await addLeadNote(open.id, note.trim())) setNote(""); }}>Save note</Button>
           </div>
         )}
       </Sheet>
@@ -285,30 +290,29 @@ function LeadsInner() {
         footer={
           <>
             <Button variant="outline" onClick={close}>Cancel</Button>
-            <Button type="submit" form="new-lead">Save lead</Button>
+            <Button type="submit" form="new-lead" loading={busy}>Save lead</Button>
           </>
         }
       >
         <form
           id="new-lead"
           className="space-y-4"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
-            const lead: Lead = {
-              id: `L-${1041 + leads.length - seed.length}`,
+            setBusy(true);
+            const id = await addLead({
               name: String(f.get("name")),
               phone: String(f.get("phone")),
               email: String(f.get("email")),
               city: String(f.get("city")),
               service: String(f.get("service")),
               source: f.get("source") as Lead["source"],
-              status: "New",
               value: Number(f.get("value")) || 0,
-              createdAt: new Date().toISOString(),
-              notes: String(f.get("notes") || "—"),
-            };
-            setLeads((ls) => [lead, ...ls]);
+              message: String(f.get("notes")),
+            });
+            setBusy(false);
+            if (!id) return;
             toast.success("Lead added");
             close();
           }}
@@ -321,7 +325,7 @@ function LeadsInner() {
           <Field label="Email"><Input name="email" type="email" /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Service">
-              <Select name="service">{SERVICES.map((s) => <option key={s}>{s}</option>)}</Select>
+              <Select name="service">{company.services.map((s) => <option key={s}>{s}</option>)}</Select>
             </Field>
             <Field label="Source">
               <Select name="source" defaultValue="Referral">{SOURCES.map((s) => <option key={s}>{s}</option>)}</Select>

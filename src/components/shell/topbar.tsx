@@ -4,11 +4,12 @@ import { Bell, Calendar, LogOut, Menu, Monitor, Moon, Search, Settings, Sun, Use
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Avatar, Badge, Button, Dropdown, MenuItem, MenuSeparator } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
-import { notifications } from "@/lib/mock";
+import { notices, useStore } from "@/lib/store";
 import { cn, relativeTime } from "@/lib/utils";
+import { CompanySwitcher } from "./company-switcher";
 import { useDateRange, RANGES } from "./date-range";
 import { Logo } from "./logo";
 import { SidebarNav } from "./sidebar";
@@ -19,7 +20,13 @@ export function Topbar({ onSearch }: { onSearch: () => void }) {
   const { range, setRange } = useDateRange();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [unread, setUnread] = useState(notifications.filter((n) => n.unread).length);
+  const s = useStore();
+  const list = notices(s);
+  const seenKey = `tf.seen.${s.company.id}`;
+  const [seen, setSeen] = useState("");
+  useEffect(() => setSeen(localStorage.getItem(seenKey) ?? ""), [seenKey]);
+  const unread = list.filter((n) => n.at > seen).length;
+  const markRead = () => { const now = new Date().toISOString(); localStorage.setItem(seenKey, now); setSeen(now); };
 
   return (
     <>
@@ -30,14 +37,15 @@ export function Topbar({ onSearch }: { onSearch: () => void }) {
 
         <button
           onClick={onSearch}
-          className="flex h-9 w-full max-w-sm items-center gap-2 rounded-lg border bg-surface px-3 text-sm text-muted transition hover:border-fg/20"
+          className="flex h-9 w-full min-w-0 max-w-sm items-center gap-2 rounded-full border bg-surface px-3.5 text-sm text-muted transition hover:border-fg/20"
         >
           <Search className="size-4" />
-          <span className="flex-1 text-left">Search leads, pages, actions…</span>
+          <span className="min-w-0 flex-1 truncate text-left">Search leads, pages, actions…</span>
           <kbd className="hidden rounded border bg-surface-2 px-1.5 font-mono text-[10px] sm:inline">⌘K</kbd>
         </button>
 
         <div className="ml-auto flex items-center gap-1.5">
+          <CompanySwitcher />
           <Dropdown
             trigger={
               <Button variant="outline" size="md" className="hidden sm:inline-flex">
@@ -47,7 +55,7 @@ export function Topbar({ onSearch }: { onSearch: () => void }) {
           >
             {RANGES.map((r) => (
               <MenuItem key={r.value} onClick={() => setRange(r.value)}>
-                <span className={cn("flex-1", range === r.value && "font-semibold text-brand")}>{r.label}</span>
+                <span className={cn("flex-1", range === r.value && "font-semibold text-brand-text")}>{r.label}</span>
               </MenuItem>
             ))}
           </Dropdown>
@@ -76,7 +84,7 @@ export function Topbar({ onSearch }: { onSearch: () => void }) {
             <div className="flex items-center justify-between border-b px-4 py-3">
               <p className="text-sm font-semibold">Notifications</p>
               {unread > 0 ? (
-                <button className="text-xs font-medium text-brand" onClick={() => setUnread(0)}>
+                <button className="text-xs font-medium text-brand-text" onClick={markRead}>
                   Mark all read
                 </button>
               ) : (
@@ -84,15 +92,16 @@ export function Topbar({ onSearch }: { onSearch: () => void }) {
               )}
             </div>
             <ul className="max-h-80 overflow-y-auto">
-              {notifications.map((n, i) => (
-                <li key={n.id} className="flex gap-3 border-b px-4 py-3 last:border-0">
-                  <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", n.unread && i < unread ? "bg-brand" : "bg-transparent")} />
+              {list.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">Nothing new in the last two weeks.</li>}
+              {list.map((n) => (
+                <li key={n.id} className="border-b last:border-0"><Link href={n.href} className="flex gap-3 px-4 py-3 hover:bg-surface-2/60">
+                  <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", n.at > seen ? "bg-brand" : "bg-transparent")} />
                   <div className="min-w-0">
                     <p className="text-sm font-medium">{n.title}</p>
                     <p className="truncate text-xs text-muted">{n.body}</p>
                     <p className="mt-0.5 text-[11px] text-muted/80">{relativeTime(n.at)}</p>
                   </div>
-                </li>
+                </Link></li>
               ))}
             </ul>
           </Dropdown>
@@ -121,7 +130,7 @@ export function Topbar({ onSearch }: { onSearch: () => void }) {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-black/30" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col bg-sidebar shadow-2xl">
+          <aside className="absolute inset-y-0 left-0 dark flex w-72 flex-col bg-sidebar text-fg shadow-2xl">
             <div className="flex h-16 items-center justify-between px-4">
               <Link href="/" onClick={() => setMobileOpen(false)}>
                 <Logo />

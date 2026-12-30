@@ -19,7 +19,7 @@ export default function ForgotPasswordPage() {
         </div>
         <h1 className="text-xl font-semibold">Check your email</h1>
         <p className="mt-2 text-sm text-muted">If an account exists for {sent}, a reset link is on its way.</p>
-        <Link href="/login" className="mt-6 inline-block text-sm font-medium text-brand hover:underline">
+        <Link href="/login" className="mt-6 inline-block text-sm font-medium text-brand-text hover:underline">
           Back to sign in
         </Link>
       </div>
@@ -53,7 +53,7 @@ export default function ForgotPasswordPage() {
         </Button>
       </form>
       <p className="mt-6 text-center text-sm">
-        <Link href="/login" className="font-medium text-brand hover:underline">
+        <Link href="/login" className="font-medium text-brand-text hover:underline">
           Back to sign in
         </Link>
       </p>

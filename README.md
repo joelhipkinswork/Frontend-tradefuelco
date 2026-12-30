@@ -15,12 +15,10 @@ pnpm dev                     # http://localhost:4300
 
 The backend gateway must be running (default http://localhost:4400) and allow this origin in `CORS_ORIGINS`.
 
-## What's live vs sample data
+## Data
 
-- **Live on the API**: sign in, register, Google sign-in, forgot/reset password, token refresh,
-  profile, change password, sign out everywhere, Users admin (ADMIN/STAFF).
-- **Sample data** in `src/lib/mock.ts` until the matching backend services exist: Overview,
-  Leads, Calls, Appointments, Campaigns, Websites, Reviews, Reports, Team, Billing, Clients.
+Every screen runs on the API. `src/lib/store.ts` loads the whole business (`GET /crm/workspace`) and holds every change.
+Texting, online payments, social accounts, ad accounts and AI aren't connected yet; the screens say so.
 
 ## Structure
 
@@ -30,6 +28,8 @@ src/app/(app)/         signed-in screens (shell: sidebar, top bar, ⌘K menu)
 src/components/ui      buttons, cards, inputs, tables, menus, sheets, dialogs
 src/components/charts  Recharts wrappers (trend, bars, sparkline)
 src/lib/api.ts         API client: in-memory access token, refresh token in localStorage, retry on 401
+src/lib/store.ts       the business's data and every change to it
+src/lib/stats.ts       chart numbers counted from that data
 src/lib/auth.tsx       auth context
 src/lib/nav.ts         sidebar items + role filters
 src/lib/types.ts       API types (copied from the backend's shared-types)

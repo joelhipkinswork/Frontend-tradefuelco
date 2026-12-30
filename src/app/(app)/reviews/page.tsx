@@ -1,10 +1,12 @@
 "use client";
 
-import { MessageSquareReply, Send, Star } from "lucide-react";
+import { MessageSquareReply, Plus, Send, Star } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Avatar, Badge, Button, Card, CardHeader, Dialog, Field, Input, PageHeader, Progress, Segmented, Textarea } from "@/components/ui";
-import { reviews as seed } from "@/lib/mock";
+import { Avatar, Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, PageHeader, Progress, Segmented, Select, Textarea } from "@/components/ui";
+import { QuickForm } from "@/components/quick-form";
+import { addReview, askReview, customerOf, replyReview, sentToast, useStore } from "@/lib/store";
+import { REVIEW_PLATFORMS } from "@/lib/types";
 import { cn, relativeTime } from "@/lib/utils";
 
 const Stars = ({ n, className }: { n: number; className?: string }) => (
@@ -16,35 +18,42 @@ const Stars = ({ n, className }: { n: number; className?: string }) => (
 );
 
 export default function ReviewsPage() {
-  const [reviews, setReviews] = useState(seed);
+  const s = useStore();
+  const { reviews } = s;
+  const [reply, setReply] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [jobId, setJobId] = useState("");
+  const [busy, setBusy] = useState(false);
+  /** Finished jobs nobody asked about yet. */
+  const ready = s.jobs.filter((j) => j.stage === "Done" && !j.reviewAsked);
   const [filter, setFilter] = useState<"all" | "unreplied">("all");
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [requestOpen, setRequestOpen] = useState(false);
-  const avg = reviews.reduce((s, r) => s + r.rating, 0) / reviews.length;
-  const shown = reviews.filter((r) => filter === "all" || !r.replied);
+  const avg = reviews.length ? reviews.reduce((n, r) => n + r.rating, 0) / reviews.length : 0;
+  const shown = reviews.filter((r) => filter === "all" || !r.reply);
 
   return (
     <>
       <PageHeader
         title="Reviews"
-        description="Google, Facebook and Yelp reviews in one feed."
-        actions={<Button onClick={() => setRequestOpen(true)}><Send /> Request a review</Button>}
+        description="Your reviews in one place. Google and Facebook aren't connected yet, so add new ones here."
+        actions={<><Button variant="outline" onClick={() => setAdding(true)}><Plus /> Add a review</Button><Button onClick={() => setRequestOpen(true)}><Send /> Request a review</Button></>}
       />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="p-6">
           <p className="text-xs font-medium text-muted">Average rating</p>
           <div className="mt-2 flex items-end gap-3">
-            <p className="text-4xl font-semibold tracking-tight">{avg.toFixed(1)}</p>
+            <p className="text-4xl font-semibold tracking-tight">{reviews.length ? avg.toFixed(1) : "None yet"}</p>
             <Stars n={Math.round(avg)} className="mb-2" />
           </div>
-          <p className="mt-1 text-xs text-muted">{reviews.length} reviews · last 90 days</p>
+          <p className="mt-1 text-xs text-muted">{reviews.length} review{reviews.length === 1 ? "" : "s"}</p>
           <ul className="mt-5 space-y-2">
             {[5, 4, 3, 2, 1].map((n) => {
               const c = reviews.filter((r) => r.rating === n).length;
               return (
                 <li key={n} className="flex items-center gap-3 text-xs">
                   <span className="w-3 text-muted">{n}</span>
-                  <Progress value={(c / reviews.length) * 100} className="flex-1" />
+                  <Progress value={(c / Math.max(1, reviews.length)) * 100} className="flex-1" />
                   <span className="w-5 text-right text-muted tabular-nums">{c}</span>
                 </li>
               );
@@ -55,9 +64,10 @@ export default function ReviewsPage() {
         <Card className="lg:col-span-2">
           <CardHeader
             title="Latest reviews"
-            action={<Segmented value={filter} onChange={setFilter} options={[{ value: "all", label: "All" }, { value: "unreplied", label: `Needs reply (${reviews.filter((r) => !r.replied).length})` }]} />}
+            action={<Segmented value={filter} onChange={setFilter} options={[{ value: "all", label: "All" }, { value: "unreplied", label: `Needs reply (${reviews.filter((r) => !r.reply).length})` }]} />}
           />
           <ul className="mt-3">
+            {shown.length === 0 && <EmptyState icon={Star} title="No reviews here" />}
             {shown.map((r) => (
               <li key={r.id} className="border-t px-5 py-4">
                 <div className="flex items-center gap-3">
@@ -66,9 +76,10 @@ export default function ReviewsPage() {
                     <p className="text-sm font-medium">{r.author}</p>
                     <p className="flex items-center gap-2 text-xs text-muted"><Stars n={r.rating} /> {r.platform} · {relativeTime(r.at)}</p>
                   </div>
-                  {r.replied ? <Badge tone="success">Replied</Badge> : <Button size="sm" variant="outline" onClick={() => setReplyTo(r.id)}><MessageSquareReply /> Reply</Button>}
+                  {r.reply ? <Badge tone="success">Replied</Badge> : <Button size="sm" variant="outline" onClick={() => { setReplyTo(r.id); setReply("Thank you for the kind words! It was a pleasure working with you."); }}><MessageSquareReply /> Reply</Button>}
                 </div>
                 <p className="mt-2.5 text-sm text-fg/90">{r.text}</p>
+                {r.reply && <p className="mt-2 border-l-2 pl-3 text-sm text-muted">{r.reply}</p>}
               </li>
             ))}
           </ul>
@@ -79,34 +90,36 @@ export default function ReviewsPage() {
         open={!!replyTo}
         onClose={() => setReplyTo(null)}
         title="Reply to review"
-        description="Your reply is posted publicly under your business name."
+        description="Saved here. Copy it to Google or Facebook yourself until they are connected."
         footer={
           <>
             <Button variant="outline" onClick={() => setReplyTo(null)}>Cancel</Button>
-            <Button onClick={() => { setReviews((rs) => rs.map((r) => (r.id === replyTo ? { ...r, replied: true } : r))); setReplyTo(null); toast.success("Reply posted"); }}>Post reply</Button>
+            <Button disabled={!reply.trim()} onClick={async () => { if (await replyReview(replyTo!, reply.trim())) { setReplyTo(null); toast.success("Reply saved"); } }}>Save reply</Button>
           </>
         }
       >
-        <Textarea defaultValue="Thank you so much for the kind words! It was a pleasure working with you." rows={5} />
+        <Textarea aria-label="Reply" value={reply} onChange={(e) => setReply(e.target.value)} rows={5} />
       </Dialog>
 
       <Dialog
         open={requestOpen}
         onClose={() => setRequestOpen(false)}
         title="Request a review"
-        description="We'll text your customer a short link to your Google profile."
+        description="Emails the customer a short note asking for a Google review."
         footer={
           <>
             <Button variant="outline" onClick={() => setRequestOpen(false)}>Cancel</Button>
-            <Button onClick={() => { setRequestOpen(false); toast.success("Review request sent"); }}>Send request</Button>
+            <Button loading={busy} disabled={!jobId} onClick={async () => { setBusy(true); const r = await askReview(jobId); setBusy(false); if (r) { sentToast("Review request", r); setRequestOpen(false); setJobId(""); } }}>Send request</Button>
           </>
         }
       >
         <div className="space-y-4">
-          <Field label="Customer name"><Input /></Field>
-          <Field label="Mobile number"><Input type="tel" /></Field>
+          <Field label="Finished job" hint={ready.length ? undefined : "You have asked about every finished job. Move a job to Done to ask about it."}>
+            <Select value={jobId} onChange={(e) => setJobId(e.target.value)} disabled={!ready.length}><option value="">Choose…</option>{ready.map((j) => <option key={j.id} value={j.id}>{customerOf(s, j.customerId)?.name}: {j.title}</option>)}</Select>
+          </Field>
         </div>
       </Dialog>
+      {adding && <QuickForm title="Add a review" description="Copy it in from Google, Facebook or Yelp." fields={[{ name: "author", label: "Who wrote it" }, { name: "platform", label: "Where", options: REVIEW_PLATFORMS }, { name: "rating", label: "Stars", options: ["5", "4", "3", "2", "1"] }, { name: "text", label: "What they wrote", type: "area" }]} onSave={(v) => addReview({ author: v.author!, platform: v.platform!, text: v.text!, rating: Number(v.rating) })} onClose={() => setAdding(false)} />}
     </>
   );
 }

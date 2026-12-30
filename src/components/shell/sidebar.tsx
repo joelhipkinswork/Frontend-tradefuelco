@@ -2,15 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronsLeft, ChevronsRight, LifeBuoy, Sparkles } from "lucide-react";
+import { ChevronsLeft, ChevronsRight, Phone } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { visibleNav } from "@/lib/nav";
+import { isOverdue, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { Logo } from "./logo";
 
 export function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
   const { user } = useAuth();
+  const s = useStore();
+  const counts: Record<string, number> = {
+    "/leads": s.leads.filter((l) => l.status === "New").length,
+    "/inbox": s.threads.filter((t) => t.unread && !t.spam).length,
+    "/invoices": s.invoices.filter(isOverdue).length,
+  };
   const active = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
   return (
@@ -31,15 +38,15 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onN
                   className={cn(
                     "group relative flex h-9 items-center gap-3 rounded-lg px-2.5 text-sm font-medium transition",
                     collapsed && "justify-center px-0",
-                    active(item.href) ? "bg-surface text-fg shadow-sm ring-1 ring-border" : "text-muted hover:bg-surface-2 hover:text-fg",
+                    active(item.href) ? "bg-surface-2 text-fg" : "text-muted hover:bg-surface-2 hover:text-fg",
                   )}
                 >
                   <item.icon className={cn("size-[18px] shrink-0", active(item.href) && "text-brand")} />
                   {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
-                  {item.badge && !collapsed && (
-                    <span className="rounded-full bg-brand px-1.5 text-[11px] leading-[18px] font-semibold text-brand-fg">{item.badge}</span>
+                  {!!counts[item.href] && !collapsed && (
+                    <span className="rounded-full bg-brand px-1.5 text-[11px] leading-[18px] font-semibold text-brand-fg">{counts[item.href]}</span>
                   )}
-                  {item.badge && collapsed && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-brand" />}
+                  {!!counts[item.href] && collapsed && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-brand" />}
                 </Link>
               </li>
             ))}
@@ -54,7 +61,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
   return (
     <aside
       className={cn(
-        "sticky top-0 hidden h-dvh shrink-0 flex-col border-r bg-sidebar transition-[width] duration-200 lg:flex",
+        "dark sticky top-0 hidden h-dvh shrink-0 flex-col bg-sidebar text-fg transition-[width] duration-200 lg:flex",
         collapsed ? "w-[68px]" : "w-64",
       )}
     >
@@ -64,13 +71,11 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
       <SidebarNav collapsed={collapsed} />
       <div className="space-y-2 p-3">
         {!collapsed && (
-          <div className="rounded-xl border bg-surface p-3.5">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <Sparkles className="size-4 text-brand" /> Growth plan
-            </div>
-            <p className="mt-1 text-xs text-muted">Your strategist reviews campaigns every Monday.</p>
-            <a href="mailto:support@tradefuelco.com" className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-medium text-brand hover:underline">
-              <LifeBuoy className="size-3.5" /> Contact your strategist
+          <div className="rounded-2xl rounded-tr-[36px] bg-brand p-4 text-brand-fg">
+            <p className="text-sm font-bold">Questions? Call Joel</p>
+            <p className="mt-0.5 text-xs">The person who runs your ads.</p>
+            <a href="tel:+19146706978" className="mt-3 inline-flex items-center gap-1.5 text-sm font-bold underline-offset-4 hover:underline">
+              <Phone className="size-4" /> 914-670-6978
             </a>
           </div>
         )}

@@ -6,7 +6,7 @@ export const RANGES = [
   { value: "7d", label: "Last 7 days", days: 7 },
   { value: "30d", label: "Last 30 days", days: 30 },
   { value: "90d", label: "Last 90 days", days: 90 },
-  { value: "ytd", label: "Year to date", days: 351 },
+  { value: "12m", label: "Last 12 months", days: 365 },
 ] as const;
 export type RangeValue = (typeof RANGES)[number]["value"];
 
